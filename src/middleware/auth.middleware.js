@@ -13,7 +13,8 @@ const getBearerToken = (req) => {
 };
 
 export const authenticate = asyncHandler(async (req, res, next) => {
-  const token = req.cookies?.[env.cookieName] || getBearerToken(req);
+  // Prefer Authorization Bearer token (localStorage on frontend)
+  const token = getBearerToken(req) || req.cookies?.[env.cookieName];
 
   if (!token) {
     throw new ApiError(401, 'Authentication required');
