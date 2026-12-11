@@ -429,11 +429,38 @@ export const hiringService = {
     const hiring = await Hiring.findById(id);
     if (!hiring) throw new ApiError(404, 'Hiring record not found');
 
-    if (hiring.joiningStatus === 'Joined') {
-      throw new ApiError(400, 'Cannot delete confirmed joining records. Keep them for history.');
-    }
+    const wasJoined = hiring.joiningStatus === 'Joined';
+    const jobProfileId = hiring.jobProfileId;
+    const candidateId = hiring.candidateId;
 
     await Hiring.findByIdAndDelete(id);
+
+    // If this was a joined hire, free vacancy / candidate status where needed
+    if (wasJoined) {
+      const remainingJoined = await Hiring.countDocuments({
+        candidateId,
+        joiningStatus: 'Joined',
+      });
+
+      if (remainingJoined === 0) {
+        await Candidate.findByIdAndUpdate(candidateId, {
+          $set: { availabilityStatus: 'Available' },
+        });
+      }
+
+      const jobProfile = await JobProfile.findById(jobProfileId);
+      if (jobProfile && jobProfile.status === 'Completed') {
+        const joinedForRole = await Hiring.countDocuments({
+          jobProfileId,
+          joiningStatus: 'Joined',
+        });
+        if (joinedForRole < (jobProfile.requiredCandidates || 0)) {
+          await JobProfile.findByIdAndUpdate(jobProfileId, {
+            $set: { status: 'Active' },
+          });
+        }
+      }
+    }
 
     await activityLogService.log({
       action: 'deleted',
